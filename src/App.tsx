@@ -1,148 +1,84 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import cloudflareLogo from './assets/cloudflare.svg'
-import heroImg from './assets/hero.png'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
+import StudentTopic from './StudentTopic'
+import { topicDisclosure } from './topicDisclosure'
+import { Attendance, QuestionNotifications, EndedLecture } from './LectureExtras'
+import type { Attendee } from './LectureExtras'
+import HelpPanel from './HelpPanel'
+import type { Help } from './HelpPanel'
+import { QRCodeSVG } from 'qrcode.react'
 
-function App() {
-  const [count, setCount] = useState(0)
-  const [name, setName] = useState('unknown')
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started with Cloudflare</h1>
-          <p>
-            Edit <code>src/App.tsx</code> or <code>worker/index.ts</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <ul style={{ display: 'flex', gap: '1rem', listStyle: 'none', padding: 0 }}>
-          <li>
-            <button
-              className="counter"
-              onClick={() => setCount((count) => count + 1)}
-            >
-              Count is {count}
-            </button>
-          </li>
-          <li>
-          <button
-            className="counter"
-            onClick={() => {
-              fetch('/api/')
-                .then((res) => res.json())
-                .then((data) => setName(data.name))
-            }}
-            aria-label='get name'
-          >
-            Name from API is: {name}
-          </button>
-          </li>
-        </ul>
-
-
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-            <li>
-              <a href="https://workers.cloudflare.com/" target="_blank">
-                <img className="button-icon" src={cloudflareLogo} alt="" />
-                Workers Docs
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+type Quiz={id?:string;question:string;options:string[];correctIndex?:number;explanation?:string;attempt:{choice:number;correct:boolean}|null}
+type Concept={quizMetrics?:{initial:{answered:number;correct:number};followup:{answered:number;correct:number}};awaitingCheckIn?:boolean;help?:Help|null;helpMessages?:{id:string;name:string;question:string;explanation:string;detail:string;status:string;addressed:number;updated:number}[];followupResults?:{id:string;name:string;correct:boolean}[];quiz:Quiz|null;quizResults?:{id:number;name:string;correct:boolean}[];id:string;title:string;explanation:string;source:string;responses:number;understood:number;confused:number;myVote:'understood'|'confused'|null;insufficient:boolean;confusedStudents?:{id:number;name:string|null}[]}
+type Room={created:number;attendance?:Attendee[];myName:string|null;code:string;title:string;closed:boolean;participants:number;role:'host'|'student';concepts:Concept[];notes:{id:string;summary:string;bullets:string[];transcript?:string}[]}
+type Session={code:string;token:string;role:'host'|'student'}
+const read=(key:string)=>{try{return localStorage.getItem(key)}catch{return null}}
+const save=(key:string,value:string)=>{try{localStorage.setItem(key,value)}catch{throw Error('Browser storage is unavailable. Enable it to keep your room access.')}}
+async function api(path:string,method='GET',data?:unknown,credential?:string) {
+  const res=await fetch(`/api/rooms${path}`,{method,headers:{...(data instanceof Blob?{'Content-Type':data.type}:{'Content-Type':'application/json'}),...(credential?{Authorization:`Bearer ${credential}`}:{})},body:data===undefined?undefined:data instanceof Blob?data:JSON.stringify(data),signal:AbortSignal.timeout(240000)})
+  const result=await res.json(); if(!res.ok)throw Error(result.error||'Request failed. Please retry.'); return result
 }
+function App(){
+  const initialCode=new URLSearchParams(location.search).get('room')||''
+  const [topicViews,setTopicViews]=useState<Record<string,{revision:string;expanded:boolean}>>({})
+  const [answers,setAnswers]=useState<Record<string,number>>({})
+  const [studentName,setStudentName]=useState('')
+  const [code,setCode]=useState(initialCode),[title,setTitle]=useState(''),[session,setSession]=useState<Session|null>(()=>{
+    if(!/^\d{6}$/.test(initialCode))return null
+    const host=read(`cp:host:${initialCode}`),student=read(`cp:student:${initialCode}`)
+    return host?{code:initialCode,token:host,role:'host'}:student?{code:initialCode,token:student,role:'student'}:null
+  })
+  const [room,setRoom]=useState<Room|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[sync,setSync]=useState('Connecting…')
+  const [transcript,setTranscript]=useState(''),[conceptTitle,setConceptTitle]=useState(''),[explanation,setExplanation]=useState(''),[recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0)
+  const recorder=useRef<MediaRecorder|null>(null),recordTimer=useRef<ReturnType<typeof setTimeout>|null>(null),mounted=useRef(true),sessionRef=useRef(session)
+  useEffect(()=>{sessionRef.current=session},[session])
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(recordTimer.current)clearTimeout(recordTimer.current);if(recorder.current?.state==='recording')recorder.current.stop();recorder.current?.stream.getTracks().forEach(t=>t.stop())}},[])
+  useEffect(()=>{if(!recording)return;const timer=setInterval(()=>setSeconds(s=>Math.min(300,s+1)),1000);return()=>clearInterval(timer)},[recording])
+  async function refresh(s=session){if(!s)return;const r=await api(`/${s.code}`,'GET',undefined,s.token);if(sessionRef.current?.code===s.code){setRoom(r);setSync('Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}))}}
+  useEffect(()=>{
+    if(!session)return
+    let stopped=false,timer:ReturnType<typeof setTimeout>
+    async function poll(){try{const r=await api(`/${session!.code}`,'GET',undefined,session!.token);if(!stopped){setRoom(r);setSync('Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}))}}catch(e){if(!stopped)setSync('Connection interrupted — retrying');if(!stopped)setError((e as Error).message)}finally{if(!stopped)timer=setTimeout(poll,2500)}}
+    void poll();return()=>{stopped=true;clearTimeout(timer)}
+  },[session])
+  async function action(fn:()=>Promise<void>){setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+  function enter(s:Session){history.replaceState(null,'',`?room=${s.code}`);sessionRef.current=s;setSession(s);setRoom(null)}
+  function leave(){if(recording||busy)return;setSession(null);setRoom(null);setError('');setNotice('');history.replaceState(null,'','/');sessionRef.current=null}
+  async function host(){await action(async()=>{save('cp:storage-check','ok');const r=await api('','POST',{title});save(`cp:host:${r.code}`,r.hostToken);enter({code:r.code,token:r.hostToken,role:'host'})})}
+  async function join(){await action(async()=>{if(!/^\d{6}$/.test(code))throw Error('Enter a six-digit room code.');const existingHost=read(`cp:host:${code}`);if(existingHost){enter({code,token:existingHost,role:'host'});return}const t=read(`cp:student:${code}`)||crypto.randomUUID();save('cp:storage-check','ok');await api(`/${code}/join`,'POST',{participantToken:t,name:studentName});save(`cp:student:${code}`,t);enter({code,token:t,role:'student'})})}
+  async function mutation(route:string,data?:unknown){if(!session)return;await api(`/${session.code}/${route}`,'POST',data,session.token);await refresh()}
+  async function startRecording(){await action(async()=>{
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Recording is unavailable in this browser. Paste a transcript below.')
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});let media:MediaRecorder
+    try{const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));media=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:64000}:{audioBitsPerSecond:64000})}catch(e){stream.getTracks().forEach(t=>t.stop());throw e}
+    recorder.current=media;const chunks:BlobPart[]=[];const captured=session!
+    media.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+    media.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(recordTimer.current)clearTimeout(recordTimer.current);if(!mounted.current)return;setRecording(false);void action(async()=>{const blob=new Blob(chunks,{type:media.mimeType});if(blob.size>25*1024*1024)throw Error('Clip too large. Record a shorter clip or paste a transcript.');const r=await api(`/${captured.code}/transcribe`,'POST',blob,captured.token);setTranscript(t=>[t,r.transcript].filter(Boolean).join('\n\n').slice(0,16000));setNotice('Transcription ready. Review it, then generate notes.')})}
+    media.start();setSeconds(0);setRecording(true);recordTimer.current=setTimeout(()=>{if(media.state==='recording')media.stop()},300000)
+  })}
+  const hostView=session?.role==='host'
+  const isCompleted=(c:Concept)=>!!c.quiz?.attempt?.correct&&c.myVote!=='confused'&&!c.awaitingCheckIn
+  const renderConcept=(c:Concept)=>{if(!room)return null;const card=(<article className="concept card" key={c.id}><div className="concept-top"><span className="eyebrow">{c.source==='ai'?'AI EXTRACTED · REVIEW FOR ACCURACY':'PROFESSOR SHARED'}</span>{hostView&&c.insufficient&&<span className="badge amber">Insufficient data</span>}</div><h3>{c.title}</h3><p>{c.explanation}</p>{!hostView&&c.awaitingCheckIn&&<p className="help-confirmation" role="status">Your professor addressed your question. Do you understand the concept now? Choose “I get it” or “One more time” below.</p>}{hostView?<><div className="meter" aria-label={`${c.understood} understood, ${c.confused} confused, ${room.participants-c.responses} no response`}><span className="understood" style={{width:`${room.participants?c.understood/room.participants*100:0}%`}}/><span className="confused" style={{width:`${room.participants?c.confused/room.participants*100:0}%`}}/></div><div className="legend"><span>● Got it <b>{c.understood}</b></span><span>● Confused <b>{c.confused}</b></span><span>No response <b>{room.participants-c.responses}</b></span></div><p className="small">{c.responses} of {room.participants} joined students responded. {c.responses?`${Math.round(c.confused/c.responses*100)}% of respondents are confused.`:'No responses yet.'} {c.insufficient?'Wait for at least 3 responses before interpreting the signal.':''}</p><div className="student-help"><strong>Who needs another explanation?</strong>{c.confusedStudents?.length?<ul>{c.confusedStudents.map(student=><li key={student.id}>{student.name || 'Earlier anonymous response'}{student.name&&<span className="small"> · Student {student.id}</span>}</li>)}</ul>:<p className="small">No students have selected “One more time.”</p>}<span className="small">Professor-only view · Names are self-entered.</span></div></>:<div className="votes"><button className={c.myVote==='understood'?'selected good':''} disabled={busy||room.closed||!room.myName} aria-pressed={c.myVote==='understood'} onClick={()=>void action(async()=>{const selecting=c.myVote!=='understood';if(selecting&&c.help&&c.help.status!=='resolved'){await mutation('help-response',{conceptId:c.id,helpId:c.help.id,decision:'understood'});return}await mutation('vote',{conceptId:c.id,value:selecting?'understood':null});if(selecting&&!c.quiz)await mutation('quiz',{conceptId:c.id})})}>✓ I get it</button><button className={c.myVote==='confused'?'selected unsure':''} disabled={busy||room.closed||!room.myName} aria-pressed={c.myVote==='confused'} onClick={()=>void action(()=>mutation('vote',{conceptId:c.id,value:c.myVote==='confused'?null:'confused'}))}>↺ One more time</button>{c.myVote&&<span className="small">Saved · tap again to clear</span>}</div>}
+      {hostView&&!!c.helpMessages?.length&&<section className="help-panel" aria-label="Student help messages"><h4>Student help messages</h4>{c.helpMessages.map(m=><article className="help-message" id={`question-${m.id}`} tabIndex={-1} key={m.id}><strong>{m.name} · {m.status==='escalated'?(m.addressed?'Addressed by professor':'Still needs help'):'Explanation helped'}</strong><p className="small">Original question</p><blockquote>{m.question}</blockquote>{m.detail&&<><p className="small">Still unclear after AI help</p><blockquote>{m.detail}</blockquote></>}<details><summary>See the AI explanation they received</summary><p className="ai-explanation">{m.explanation}</p></details>{m.status==='escalated'&&!m.addressed&&<button className="primary" disabled={busy} onClick={()=>void action(()=>mutation('address-question',{helpId:m.id}))}>Mark as addressed</button>}</article>)}
+</section>}
+      {!hostView&&<HelpPanel key={`${c.id}:${c.help?.id||'new'}`} conceptId={c.id} help={c.help||null} confused={c.myVote==='confused'} disabled={busy||room.closed||!room.myName} run={action} mutate={mutation}/>}
+      {hostView?<div className="quiz-panel"><div className="eyebrow">FOLLOW-UP CONCEPT CHECK</div><h4>{c.quizResults?.filter(r=>r.correct).length||0} correct / {c.quizResults?.length||0} answered</h4><p className="small">{c.understood} currently say “I get it.” Quiz results record each student’s first answer, even if they later change their feedback. One question is not proof of mastery.</p>{!!c.quizResults?.length&&<ul className="quiz-results">{c.quizResults.map(r=><li key={r.id}><span>{r.name} · Student {r.id}</span><strong>{r.correct?'Correct on check':'Needs review'}</strong></li>)}</ul>}{!!c.followupResults?.length&&<div><h4>After AI help: {c.followupResults.filter(r=>r.correct).length} correct / {c.followupResults.length} follow-up attempts</h4><ul className="quiz-results">{c.followupResults.map(r=><li key={r.id}><span>{r.name}</span><strong>{r.correct?'Correct after help':'Needs more review'}</strong></li>)}</ul><p className="small">Follow-up attempts are separate from the first check; a student may have more than one.</p></div>}{c.quiz?<details><summary>Review AI question & answer</summary><p>{c.quiz.question}</p><ol type="A">{c.quiz.options.map((o,i)=><li key={i}>{o}{i===c.quiz!.correctIndex?' ✓':''}</li>)}</ol><p>{c.quiz.explanation}</p></details>:<p className="small">A question is prepared when the first student selects “I get it.”</p>}</div>:(c.myVote==='understood'||c.quiz?.attempt)&&<section className="quiz-panel" aria-label="Follow-up concept check"><div className="eyebrow">QUICK CHECK · AI-GENERATED</div>{c.quiz?<><h4>{c.quiz.question}</h4>{c.quiz.attempt?<div role="status"><strong>{c.quiz.attempt.correct?'✓ Correct on this check!':'Not quite — let’s revisit this.'}</strong><p>Your answer: {c.quiz.options[c.quiz.attempt.choice]}</p><p>Correct answer: {c.quiz.options[c.quiz.correctIndex!]}</p><p>{c.quiz.explanation}</p><p className="small">Your first answer to this check is saved and visible to your professor. You can still select “One more time” above.</p></div>:<form onSubmit={e=>{e.preventDefault();void action(()=>mutation('answer',{conceptId:c.id,quizId:c.quiz?.id,choice:answers[`${c.id}:${c.quiz?.id||'first'}`]}))}}><fieldset disabled={busy||room.closed}><legend>Choose one answer</legend>{c.quiz.options.map((option,i)=><label className="quiz-option" key={i}><input type="radio" name={`answer-${c.id}`} checked={answers[`${c.id}:${c.quiz?.id||'first'}`]===i} onChange={()=>setAnswers(a=>({...a,[`${c.id}:${c.quiz?.id||'first'}`]:i}))} value={i} required/><span><b>{String.fromCharCode(65+i)}.</b> {option}</span></label>)}</fieldset><button className="primary full" disabled={busy||room.closed||answers[`${c.id}:${c.quiz?.id||'first'}`]===undefined}>Check my answer</button><p className="small">Your first answer to this check is final and visible to your professor. AI questions may contain mistakes; ask your professor if something seems off.</p></form>}</>:<><h4>Let’s check that understanding.</h4><p className="small">Your “I get it” response is saved. A quiz result is recorded only after you answer.</p><button className="primary" disabled={busy||room.closed} onClick={()=>void action(()=>mutation('quiz',{conceptId:c.id}))}>{busy?'Preparing your check…':'Start concept check'}</button></>}</section>}
+      </article>);
+    if(hostView)return card
+    const progress=topicDisclosure(c),key=`${room.code}:${c.id}`,saved=topicViews[key]
+    const expanded=saved?.revision===progress.revision?saved.expanded:!progress.answered
+    return <StudentTopic key={c.id} id={c.id} title={c.title} status={progress.status} expanded={expanded} onToggle={()=>setTopicViews(v=>({...v,[key]:{revision:progress.revision,expanded:!expanded}}))}>{card}</StudentTopic>
+  }
 
+  return <div className="app"><header className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();leave()}}><span className="mark">∿</span>ClassPulse</a><span className="header-label">A little feedback. A better lecture.</span>{session&&<button className="ghost" disabled={recording||busy} onClick={leave}>Leave view</button>}</header>{hostView&&room&&<QuestionNotifications key={room.code} questions={room.concepts.flatMap(c=>(c.helpMessages||[]).filter(m=>m.status==='escalated'&&!m.addressed).map(m=>({...m,concept:c.title})))}/>}
+    {session&&room?.closed&&!hostView?<EndedLecture key={room.code} lecture={room} onHome={leave}/>:!session?<main className="landing"><section className="intro"><div className="eyebrow">THE CLASSROOM, IN SYNC</div><h1>Know when<br/>it <em>clicks.</em></h1><p>Turn your lecture into shared notes. Give every student a quiet way to say “I get it” — or “one more time.”</p><div className="features"><span>Student check-ins</span><span>Shared lecture notes</span><span>No sign-up</span></div><div className="pulse-art" aria-hidden="true"><svg viewBox="0 0 500 100"><path d="M0 55H115L140 55L165 25L190 85L220 8L250 55H500"/></svg><span>Make room for the questions left unasked.</span></div></section><section className="entry"><div className="card"><div className="eyebrow">FOR PROFESSORS</div><h2>Start a conversation.</h2><p>Create a room for your next lecture.</p><form onSubmit={e=>{e.preventDefault();void host()}}><label htmlFor="title">Lecture title</label><input id="title" maxLength={100} placeholder="e.g. Introduction to cell biology" required value={title} onChange={e=>setTitle(e.target.value)}/><button className="primary full" disabled={busy}>Host a lecture</button></form></div><div className="card join-card"><div className="eyebrow">FOR STUDENTS</div><h2>You’re part of the pulse.</h2><form onSubmit={e=>{e.preventDefault();void join()}}><label htmlFor="student-name">Your name</label><input id="student-name" autoComplete="name" maxLength={40} required value={studentName} onChange={e=>setStudentName(e.target.value)} placeholder="e.g. Alex Chen"/><label htmlFor="code">Six-digit room code</label><div className="join-row"><input id="code" className="code-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/><button className="dark" disabled={busy}>Join lecture</button></div></form><p className="small">Your professor can see your name, feedback, and quiz results. Other students cannot see your name. Keep names and questions classroom-appropriate. No account needed.</p></div></section></main>:<main className="room"><div className="room-heading"><div><div className="eyebrow">{hostView?'PROFESSOR DASHBOARD':'YOUR LECTURE'} {room?.closed?'· ENDED':''}</div><h1>{room?.title||'Connecting to your lecture…'}</h1><p className="small">{sync} · Refreshes every 2.5 seconds</p></div><div className="room-code"><span>ROOM CODE</span><strong>{session.code}</strong>{hostView&&<QRCodeSVG className="qr" value={`${location.origin}/?room=${session.code}`} size={100} marginSize={2} title="Scan to join this lecture"/>}<button className="ghost" onClick={()=>void action(async()=>{await navigator.clipboard.writeText(`${location.origin}/?room=${session.code}`);setNotice('Student join link copied.')})}>Copy join link</button></div></div>
+      {room&&<>{hostView&&room.concepts.some(c=>c.helpMessages?.some(m=>m.status==='escalated'&&!m.addressed))&&<div className="banner" role="status">{room.concepts.reduce((n,c)=>n+(c.helpMessages?.filter(m=>m.status==='escalated'&&!m.addressed).length||0),0)} student help message(s) need attention. See the exact questions under each concept.</div>}{room.closed&&<div className="banner">This lecture has ended. You can still read the notes and feedback.</div>}{hostView&&<Attendance students={room.attendance||[]} code={room.code}/>} {hostView&&<div className="stats"><div><strong>{room.participants}</strong><span>Students joined</span></div><div><strong>{room.concepts.length}</strong><span>Concepts shared</span></div><div><strong>{room.concepts.filter(c=>c.responses>=3).length}</strong><span>Concepts with 3+ responses</span></div><p>Counts include everyone who joined, even if they leave. Feedback is self-reported, not a measure of mastery.</p></div>}
+      {!hostView&&!room.myName&&!room.closed&&<form className="card name-prompt" onSubmit={e=>{e.preventDefault();void action(async()=>{await api(`/${session.code}/join`,'POST',{participantToken:session.token,name:studentName});await refresh();setNotice('Name saved. New feedback will be visible to your professor.')})}}><h2>Let your professor know it’s you.</h2><p>Your name will appear with new feedback. Earlier anonymous responses stay anonymous until you change them.</p><label htmlFor="returning-name">Your name</label><input id="returning-name" maxLength={40} required value={studentName} onChange={e=>setStudentName(e.target.value)}/><button className="primary full" disabled={busy}>Save name & continue</button></form>}
+      <div className={hostView?'workspace':'student-workspace'}><section className="feedback"><div className="section-title"><h2>{hostView?'The room’s understanding':'How’s it landing?'}</h2><span className="badge">{room.concepts.length} concepts</span></div><p className="muted">{hostView?'Follow the feedback, then decide what to revisit.':`Joined as ${room.myName || 'an earlier anonymous participant'}. Your professor can see your name, new feedback, and quiz results. Other students cannot. You can change your response anytime.`}</p>
+      {!room.concepts.length&&<div className="empty"><span>∿</span><h3>{hostView?'Your first concept starts here.':'You’re in. Settle in.'}</h3><p>{hostView?'Add a concept or turn a transcript into notes to start collecting feedback.':'Your professor will share concepts and notes here. This page updates automatically.'}</p></div>}
+      {(hostView?room.concepts:room.concepts.filter(c=>!isCompleted(c))).map(renderConcept)}
+      {!hostView&&room.concepts.some(isCompleted)&&<details className="completed-archive card"><summary>Archived / Completed · {room.concepts.filter(isCompleted).length} topics</summary><p className="small">You answered these concept checks correctly. Your notes and results stay available here and in the end-of-lecture PDF. Select “One more time” to bring a topic back.</p>{room.concepts.filter(isCompleted).map(renderConcept)}</details>}      <div className="section-title notes-heading"><h2>Lecture notebook</h2><span className="badge">Shared with everyone</span></div>{!room.notes.length?<p className="muted">Notes will appear here once your professor publishes them.</p>:room.notes.map(n=><article key={n.id} className="card notes"><div className="eyebrow">AI-GENERATED NOTES · CHECK AGAINST YOUR LECTURE</div><h3>{n.summary}</h3><ul>{n.bullets.map((b,i)=><li key={i}>{b}</li>)}</ul>{n.transcript&&<details><summary>Cleaned transcript</summary><p className="ai-explanation">{n.transcript}</p></details>}</article>)}
+      </section>{hostView&&<aside><div className="card composer"><div className="eyebrow">LECTURE CAPTURE</div><h2>From words to clarity.</h2><p>Paste a short transcript, or record up to 5 minutes. AI cleans up spelling and names before publishing notes. Review the results for accuracy.</p><button className={recording?'record active':'record'} disabled={(!recording&&busy)||room.closed} onClick={()=>recording?recorder.current?.stop():void startRecording()}>{recording?`Stop recording · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} / 5:00 · ${Math.floor((300-seconds)/60)}:${String((300-seconds)%60).padStart(2,'0')} left`:'● Record a short clip'}</button><p className="small">Let your class know before recording. Audio is sent to Cloudflare for transcription; ClassPulse does not store it.</p><form onSubmit={e=>{e.preventDefault();void action(async()=>{await mutation('notes',{transcript});setNotice('Notes and concepts published. Review AI output for accuracy.');setTranscript('')})}}><label htmlFor="transcript">Transcript</label><textarea id="transcript" rows={8} value={transcript} maxLength={16000} required placeholder="Paste what you just covered…" disabled={recording||busy||room.closed} onChange={e=>setTranscript(e.target.value)}/><div className="small text-count">{transcript.length.toLocaleString()} / 16,000</div><button className="primary full" disabled={busy||recording||room.closed||!transcript.trim()}>{busy?'Working…':'Generate & publish notes'}</button></form></div><div className="card composer"><h3>Add a concept yourself</h3><p className="small">A quick check-in, even without AI.</p><form onSubmit={e=>{e.preventDefault();void action(async()=>{await mutation('concepts',{title:conceptTitle,explanation});setConceptTitle('');setExplanation('');setNotice('Concept shared with your room.')})}}><label htmlFor="concept-title">Concept</label><input id="concept-title" value={conceptTitle} onChange={e=>setConceptTitle(e.target.value)} maxLength={120} required placeholder="e.g. Opportunity cost"/><label htmlFor="explanation">Brief explanation</label><textarea id="explanation" value={explanation} onChange={e=>setExplanation(e.target.value)} maxLength={1000} rows={3} required/><button className="dark full" disabled={busy||recording||room.closed}>Share concept</button></form></div><div className="host-footer"><p className="small">Host access stays in this browser. Save your room URL to return. Rooms accept feedback for 12 hours.</p><button className="ghost danger" disabled={busy||recording||room.closed} onClick={()=>{if(confirm('End this lecture? New joins and feedback will stop. Notes remain available.'))void action(()=>mutation('close'))}}>End lecture</button></div></aside>}</div></>}
+    </main>}{error&&<div className="toast error" role="alert">{error}<button aria-label="Dismiss error" onClick={()=>setError('')}>×</button></div>}{notice&&<div className="toast success" role="status">{notice}<button aria-label="Dismiss notification" onClick={()=>setNotice('')}>×</button></div>}<footer>ClassPulse <span>Less guessing. More understanding.</span><span>Built for the room you’re in.</span></footer></div>
+}
 export default App

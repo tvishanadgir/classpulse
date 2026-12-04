@@ -1,0 +1,15 @@
+import { useState } from 'react'
+export type Help = {id:string;question:string;explanation:string;status:'explained'|'escalated'|'resolved';detail:string;addressed?:number}
+type Props={conceptId:string;help:Help|null;confused:boolean;disabled:boolean;run:(fn:()=>Promise<void>)=>Promise<void>;mutate:(route:string,data:unknown)=>Promise<void>}
+export default function HelpPanel({conceptId,help,confused,disabled,run,mutate}:Props){
+  const [question,setQuestion]=useState(''),[detail,setDetail]=useState<string|undefined>(undefined)
+  if(!confused&&!help)return null
+  return <section className="help-panel" aria-label="Help with this concept"><div className="eyebrow">LET’S WORK THROUGH IT</div>
+    {confused&&(!help||help.status==='resolved')&&<form onSubmit={e=>{e.preventDefault();void run(()=>mutate('help',{conceptId,question}))}}><h4>What part is confusing?</h4><label htmlFor={`help-${conceptId}`}>Tell us in your own words</label><textarea id={`help-${conceptId}`} rows={3} maxLength={1000} required value={question} onChange={e=>setQuestion(e.target.value)} placeholder="e.g. Why does water move in that direction?"/><p className="small">Please avoid profanity or slurs. AI will try a different explanation. If you’re still stuck, you can send your exact question to your professor.</p><button className="primary full" disabled={disabled}>Explain it another way</button></form>}
+    {help&&<><h4>{help.status==='resolved'?'Your previous explanation':'A different way to think about it'}</h4><blockquote>{help.question}</blockquote><p className="ai-explanation">{help.explanation}</p><p className="small">AI-generated explanation — check with your professor if anything seems wrong.</p>
+      {(help.status!=='resolved'||confused)&&<><button className="primary full" disabled={disabled} onClick={()=>void run(()=>mutate('help-response',{conceptId,helpId:help.id,decision:'understood'}))}>I understand now · Take a fresh check</button><form onSubmit={e=>{e.preventDefault();void run(()=>mutate('help-response',{conceptId,helpId:help.id,decision:'stuck',detail:detail??(help.detail||help.question)}))}}><label htmlFor={`stuck-${conceptId}`}>What is still unclear?</label><textarea id={`stuck-${conceptId}`} rows={3} maxLength={1000} required value={detail??(help.detail||help.question)} onChange={e=>setDetail(e.target.value)} aria-describedby={`notice-${conceptId}`}/><p id={`notice-${conceptId}`} className="small">This sends your name, original question, remaining confusion, and AI explanation to the professor’s dashboard.</p><button className="dark full" disabled={disabled}>Still confused · Send to professor</button></form></>}
+      {help.status==='escalated'&&<p className="help-confirmation" role="status">{help.addressed?'Your professor marked this question as addressed. If you are still stuck, you can send it again.':'Sent to your professor. They can see exactly what’s still confusing.'}</p>}
+      {help.status==='resolved'&&!confused&&<p className="help-confirmation">You said the explanation helped. Complete your fresh concept check below.</p>}
+    </>}
+  </section>
+}

@@ -29,3 +29,12 @@ dist-ssr
 !.dev.vars.example
 .env*
 !.env.example
+
+node_modules/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
+dist/
+.DS_Store
