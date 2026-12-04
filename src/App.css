@@ -12,9 +12,6 @@
 
 .download-link{display:block;padding:15px 20px;border-radius:9px;text-decoration:none;font-weight:700;margin-top:22px}.help-confirmation{padding:14px;background:#e5f3e9;border-radius:9px;color:#28583e}
 
-.completed-archive { margin-top: 24px; }
-.completed-archive > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
-.completed-archive .concept:last-child { margin-bottom: 0; }
 
 .student-topic{border:1px solid #d4e1d8;border-radius:14px;background:white;margin:0 0 16px;overflow:hidden}
 .topic-summary-heading{margin:0!important}.topic-summary{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:18px 20px;background:transparent;color:#203d34;border:0;border-radius:0;min-height:64px}
